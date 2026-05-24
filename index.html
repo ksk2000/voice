@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🎤 Вокальный тренажёр</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #151b2b;
+      --text: #e6edf3;
+      --muted: #8b9bb4;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --primary: #3b82f6;
+      --meter-bg: #1e293b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 24px;
+      width: 100%;
+      max-width: 600px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      text-align: center;
+    }
+    h1 { margin-bottom: 6px; color: var(--primary); }
+    .subtitle { color: var(--muted); margin-bottom: 24px; font-size: 0.95rem; }
+
+    /* Датчик высоты */
+    .meter-wrap { position: relative; margin: 30px 0; }
+    .meter-track {
+      height: 60px;
+      background: var(--meter-bg);
+      border-radius: 30px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: inset 0 2px 8px rgba(0,0,0,0.4);
+    }
+    .meter-labels {
+      display: flex; justify-content: space-between;
+      font-size: 0.75rem; color: var(--muted); margin-top: 8px;
+    }
+    
+    /* Целевая зона (зелёная) */
+    .target-zone {
+      position: absolute; top: 0; bottom: 0;
+      background: rgba(34, 197, 94, 0.25);
+      border-left: 2px solid var(--success);
+      border-right: 2px solid var(--success);
+      transition: left 0.4s cubic-bezier(0.4, 0, 0.2, 1), width 0.4s;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+    .target-label { color: var(--success); font-weight: bold; font-size: 0.8rem; }
+
+    /* Индикатор голоса */
+    .voice-dot {
+      position: absolute; top: 50%; transform: translate(-50%, -50%);
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--warning);
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.8);
+      transition: left 0.05s linear, background 0.2s;
+      z-index: 5;
+    }
+    .voice-dot.in-target { background: var(--success); box-shadow: 0 0 15px rgba(34, 197, 94, 0.9); }
+
+    .current-note {
+      font-size: 1.1rem; margin-bottom: 8px; color: var(--text);
+      min-height: 1.5rem;
+    }
+
+    /* Прогресс и кнопки */
+    .progress-wrap { margin: 20px 0; }
+    .progress-bar { height: 6px; background: #334155; border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.3s; }
+    .progress-text { font-size: 0.85rem; color: var(--muted); margin-top: 6px; }
+
+    .controls { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    button {
+      padding: 12px 24px; border: none; border-radius: 10px;
+      font-size: 1rem; font-weight: 500; cursor: pointer;
+      background: var(--primary); color: white;
+      transition: filter 0.2s, transform 0.1s;
+    }
+    button:hover { filter: brightness(1.1); }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #475569; }
+    button.recording { background: var(--error); animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.03)} }
+
+    /* Результат */
+    .result-box {
+      margin-top: 24px; padding: 16px; border-radius: 12px;
+      background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3);
+      display: none;
+    }
+    .score-val { font-size: 2.5rem; font-weight: bold; margin: 8px 0; }
+    .rec-text { font-size: 1.05rem; line-height: 1.5; margin-top: 8px; }
+    .rec-high { color: var(--success); }
+    .rec-low { color: var(--warning); }
+
+    .warning { color: var(--error); font-size: 0.85rem; margin-top: 10px; display: none; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1> Вокальный тренажёр</h1>
+    <p class="subtitle">Попадите в зелёную зону, удерживая высоту голоса</p>
+
+    <div class="current-note" id="noteDisplay">Нажмите «Начать»</div>
+
+    <div class="meter-wrap">
+      <div class="meter-track">
+        <div class="target-zone" id="targetZone">
+          <span class="target-label">ЦЕЛЬ</span>
+        </div>
+        <div class="voice-dot" id="voiceDot"></div>
+      </div>
+      <div class="meter-labels">
+        <span>Низко</span>
+        <span>🎯 Точно</span>
+        <span>Высоко</span>
+      </div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-text">Точность: <span id="accuracyText">0%</span></div>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">▶ Начать</button>
+      <button id="micBtn" class="secondary" disabled>🎤 Включить микрофон</button>
+      <button id="retryBtn" class="hidden">🔄 Ещё раз</button>
+    </div>
+
+    <div class="warning" id="browserWarning">
+      ⚠️ Браузер не поддерживает анализ микрофона. Используйте Chrome/Edge и открывайте через HTTPS или localhost.
+    </div>
+
+    <div class="result-box" id="resultBox">
+      <div>Ваш результат:</div>
+      <div class="score-val" id="scoreVal">0%</div>
+      <div class="rec-text" id="recText"></div>
+    </div>
+  </div>
+
+  <script>
+    // === КОНФИГУРАЦИЯ ===
+    const GAME_DURATION = 12000; // 12 секунд игры
+    const NOTE_INTERVAL = 3000;  // Смена ноты каждые 3 сек
+    const TARGET_NOTES = [
+      { name: 'До (C4)', freq: 261.63 },
+      { name: 'Ми (E4)', freq: 329.63 },
+      { name: 'Соль (G4)', freq: 392.00 },
+      { name: 'Ля (A4)', freq: 440.00 }
+    ];
+    const FREQ_MIN = 150; // Границы шкалы для маппинга
+    const FREQ_MAX = 600;
+    const TOLERANCE_PERFECT = 0.08; // ±8%
+    const TOLERANCE_GOOD = 0.15;    // ±15%
+    const TOLERANCE_OK = 0.25;      // ±25%
+
+    // === DOM ===
+    const $ = id => document.getElementById(id);
+    const startBtn = $('startBtn'), micBtn = $('micBtn'), retryBtn = $('retryBtn');
+    const noteDisplay = $('noteDisplay'), targetZone = $('targetZone'), voiceDot = $('voiceDot');
+    const progressFill = $('progressFill'), accuracyText = $('accuracyText');
+    const resultBox = $('resultBox'), scoreVal = $('scoreVal'), recText = $('recText');
+    const browserWarning = $('browserWarning');
+
+    // === АУДИО & СОСТОЯНИЕ ===
+    let audioCtx, analyser, micStream;
+    let isPlaying = false, gameTimer = null, noteTimer = null;
+    let currentNoteIdx = 0;
+    let totalPoints = 0, earnedPoints = 0;
+    let lastCheckTime = 0;
+    const CHECK_INTERVAL = 200; // Проверка каждые 200мс
+
+    // === ИНИЦИАЛИЗАЦИЯ ===
+    function init() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        browserWarning.style.display = 'block';
+        micBtn.disabled = true;
+      } else {
+        micBtn.disabled = false;
+      }
+    }
+
+    // === МИКРОФОН ===
+    micBtn.onclick = async () => {
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+        micBtn.classList.add('recording');
+        micBtn.textContent = '🎤 Активен';
+        micBtn.disabled = true;
+      } catch (e) {
+        alert('Разрешите доступ к микрофону');
+      }
+    };
+
+    // === РАСПОЗНАВАНИЕ ВЫСОТЫ (Автокорреляция) ===
+    function detectPitch(buf, sampleRate) {
+      let SIZE = buf.length;
+      let rms = 0;
+      for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+      rms = Math.sqrt(rms / SIZE);
+      if (rms < 0.015) return -1; // Тишина
+
+      let r1 = 0, r2 = SIZE - 1, thres = 0.2;
+      for (let i = 0; i < SIZE/2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+      for (let i = 1; i < SIZE/2; i++) if (Math.abs(buf[SIZE-i]) < thres) { r2 = SIZE - i; break; }
+      
+      buf = buf.slice(r1, r2); SIZE = buf.length;
+      const c = new Array(SIZE).fill(0);
+      for (let i = 0; i < SIZE; i++) {
+        for (let j = 0; j < SIZE - i; j++) c[i] += buf[j] * buf[j + i];
+      }
+
+      let d = 0; while (c[d] > c[d+1]) d++;
+      let maxval = -1, maxpos = -1;
+      for (let i = d; i < SIZE; i++) {
+        if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+      }
+      return maxpos > 0 ? sampleRate / maxpos : -1;
+    }
+
+    // === ИГРОВОЙ ЦИКЛ ===
+    function gameLoop(time) {
+      if (!isPlaying) return;
+
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        const source = audioCtx.createMediaStreamSource(micStream);
+        source.connect(analyser);
+      }
+
+      const buffer = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(buffer);
+      const freq = detectPitch(buffer, audioCtx.sampleRate);
+
+      if (freq > FREQ_MIN && freq < FREQ_MAX) {
+        updateVisuals(freq);
+        
+        // Начисление очков
+        if (time - lastCheckTime > CHECK_INTERVAL) {
+          lastCheckTime = time;
+          scorePitch(freq);
+        }
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    function updateVisuals(freq) {
+      const targetFreq = TARGET_NOTES[currentNoteIdx].freq;
+      
+      // Маппинг частоты в позицию 0-100%
+      const toPos = (f) => Math.max(0, Math.min(100, ((f - FREQ_MIN) / (FREQ_MAX - FREQ_MIN)) * 100));
+      
+      const targetPos = toPos(targetFreq);
+      const currentPos = toPos(freq);
+
+      // Двигаем целевую зону
+      const zoneWidth = 18; // % ширины
+      targetZone.style.left = `${Math.max(0, targetPos - zoneWidth/2)}%`;
+      targetZone.style.width = `${zoneWidth}%`;
+
+      // Двигаем точку голоса
+      voiceDot.style.left = `${currentPos}%`;
+      
+      // Проверка попадания
+      const error = Math.abs(freq - targetFreq) / targetFreq;
+      voiceDot.classList.toggle('in-target', error <= TOLERANCE_OK);
+    }
+
+    function scorePitch(freq) {
+      const targetFreq = TARGET_NOTES[currentNoteIdx].freq;
+      const error = Math.abs(freq - targetFreq) / targetFreq;
+      
+      totalPoints++;
+      if (error <= TOLERANCE_PERFECT) earnedPoints += 1.0;
+      else if (error <= TOLERANCE_GOOD) earnedPoints += 0.75;
+      else if (error <= TOLERANCE_OK) earnedPoints += 0.5;
+      // иначе 0
+
+      const accuracy = Math.round((earnedPoints / totalPoints) * 100) || 0;
+      progressFill.style.width = `${accuracy}%`;
+      accuracyText.textContent = `${accuracy}%`;
+    }
+
+    // === УПРАВЛЕНИЕ ===
+    function startGame() {
+      isPlaying = true;
+      currentNoteIdx = 0;
+      totalPoints = 0; earnedPoints = 0;
+      progressFill.style.width = '0%';
+      accuracyText.textContent = '0%';
+      resultBox.style.display = 'none';
+      startBtn.style.display = 'none';
+      retryBtn.classList.add('hidden');
+      noteDisplay.textContent = `Пойте: ${TARGET_NOTES[0].name}`;
+      
+      updateVisuals(300); // Сброс позиции
+      
+      requestAnimationFrame(gameLoop);
+      
+      // Смена нот
+      noteTimer = setInterval(() => {
+        currentNoteIdx++;
+        if (currentNoteIdx < TARGET_NOTES.length) {
+          noteDisplay.textContent = `Пойте: ${TARGET_NOTES[currentNoteIdx].name}`;
+        }
+      }, NOTE_INTERVAL);
+
+      // Конец игры
+      gameTimer = setTimeout(endGame, GAME_DURATION);
+    }
+
+    function endGame() {
+      isPlaying = false;
+      clearInterval(noteTimer);
+      clearTimeout(gameTimer);
+      
+      const accuracy = totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 100) : 0;
+      scoreVal.textContent = `${accuracy}%`;
+      
+      if (accuracy >= 50) {
+        recText.innerHTML = '🎵 Отличный слух! Рекомендуем поступить на <strong>сольно-хоровое пение</strong>.<br>Ваш голос способен нести гармонию! 🌟';
+        recText.className = 'rec-text rec-high';
+      } else {
+        recText.innerHTML = '📚 Хорошая попытка! Возможно, ваше призвание — <strong>библиотекарь</strong>.<br>Тишина, порядок и книги ждут своих хранителей. 📖';
+        recText.className = 'rec-text rec-low';
+      }
+      
+      resultBox.style.display = 'block';
+      startBtn.style.display = 'none';
+      retryBtn.classList.remove('hidden');
+      noteDisplay.textContent = 'Игра завершена';
+    }
+
+    function resetGame() {
+      if (audioCtx) { audioCtx.close(); audioCtx = null; }
+      resultBox.style.display = 'none';
+      retryBtn.classList.add('hidden');
+      startBtn.style.display = 'inline-block';
+      micBtn.classList.remove('recording');
+      micBtn.textContent = '🎤 Включить микрофон';
+      micBtn.disabled = false;
+      noteDisplay.textContent = 'Нажмите «Начать»';
+      progressFill.style.width = '0%';
+      accuracyText.textContent = '0%';
+      voiceDot.style.left = '50%';
+      targetZone.style.left = '50%';
+      targetZone.style.width = '18%';
+    }
+
+    // === СОБЫТИЯ ===
+    startBtn.addEventListener('click', startGame);
+    retryBtn.addEventListener('click', resetGame);
+    window.addEventListener('load', init);
+  </script>
+</body>
+</html></title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #151b2b;
+      --text: #e6edf3;
+      --muted: #8b9bb4;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --primary: #3b82f6;
+      --meter-bg: #1e293b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 24px;
+      width: 100%;
+      max-width: 600px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      text-align: center;
+    }
+    h1 { margin-bottom: 6px; color: var(--primary); }
+    .subtitle { color: var(--muted); margin-bottom: 24px; font-size: 0.95rem; }
+
+    /* Датчик высоты */
+    .meter-wrap { position: relative; margin: 30px 0; }
+    .meter-track {
+      height: 60px;
+      background: var(--meter-bg);
+      border-radius: 30px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: inset 0 2px 8px rgba(0,0,0,0.4);
+    }
+    .meter-labels {
+      display: flex; justify-content: space-between;
+      font-size: 0.75rem; color: var(--muted); margin-top: 8px;
+    }
+    
+    /* Целевая зона (зелёная) */
+    .target-zone {
+      position: absolute; top: 0; bottom: 0;
+      background: rgba(34, 197, 94, 0.25);
+      border-left: 2px solid var(--success);
+      border-right: 2px solid var(--success);
+      transition: left 0.4s cubic-bezier(0.4, 0, 0.2, 1), width 0.4s;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+    .target-label { color: var(--success); font-weight: bold; font-size: 0.8rem; }
+
+    /* Индикатор голоса */
+    .voice-dot {
+      position: absolute; top: 50%; transform: translate(-50%, -50%);
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--warning);
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.8);
+      transition: left 0.05s linear, background 0.2s;
+      z-index: 5;
+    }
+    .voice-dot.in-target { background: var(--success); box-shadow: 0 0 15px rgba(34, 197, 94, 0.9); }
+
+    .current-note {
+      font-size: 1.1rem; margin-bottom: 8px; color: var(--text);
+      min-height: 1.5rem;
+    }
+
+    /* Прогресс и кнопки */
+    .progress-wrap { margin: 20px 0; }
+    .progress-bar { height: 6px; background: #334155; border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.3s; }
+    .progress-text { font-size: 0.85rem; color: var(--muted); margin-top: 6px; }
+
+    .controls { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    button {
+      padding: 12px 24px; border: none; border-radius: 10px;
+      font-size: 1rem; font-weight: 500; cursor: pointer;
+      background: var(--primary); color: white;
+      transition: filter 0.2s, transform 0.1s;
+    }
+    button:hover { filter: brightness(1.1); }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #475569; }
+    button.recording { background: var(--error); animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.03)} }
+
+    /* Результат */
+    .result-box {
+      margin-top: 24px; padding: 16px; border-radius: 12px;
+      background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3);
+      display: none;
+    }
+    .score-val { font-size: 2.5rem; font-weight: bold; margin: 8px 0; }
+    .rec-text { font-size: 1.05rem; line-height: 1.5; margin-top: 8px; }
+    .rec-high { color: var(--success); }
+    .rec-low { color: var(--warning); }
+
+    .warning { color: var(--error); font-size: 0.85rem; margin-top: 10px; display: none; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1> Вокальный тренажёр</h1>
+    <p class="subtitle">Попадите в зелёную зону, удерживая высоту голоса</p>
+
+    <div class="current-note" id="noteDisplay">Нажмите «Начать»</div>
+
+    <div class="meter-wrap">
+      <div class="meter-track">
+        <div class="target-zone" id="targetZone">
+          <span class="target-label">ЦЕЛЬ</span>
+        </div>
+        <div class="voice-dot" id="voiceDot"></div>
+      </div>
+      <div class="meter-labels">
+        <span>Низко</span>
+        <span>🎯 Точно</span>
+        <span>Высоко</span>
+      </div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-text">Точность: <span id="accuracyText">0%</span></div>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">▶ Начать</button>
+      <button id="micBtn" class="secondary" disabled>🎤 Включить микрофон</button>
+      <button id="retryBtn" class="hidden">🔄 Ещё раз</button>
+    </div>
+
+    <div class="warning" id="browserWarning">
+      ⚠️ Браузер не поддерживает анализ микрофона. Используйте Chrome/Edge и открывайте через HTTPS или localhost.
+    </div>
+
+    <div class="result-box" id="resultBox">
+      <div>Ваш результат:</div>
+      <div class="score-val" id="scoreVal">0%</div>
+      <div class="rec-text" id="recText"></div>
+    </div>
+  </div>
+
+  <script>
+    // === КОНФИГУРАЦИЯ ===
+    const GAME_DURATION = 12000; // 12 секунд игры
+    const NOTE_INTERVAL = 3000;  // Смена ноты каждые 3 сек
+    const TARGET_NOTES = [
+      { name: 'До (C4)', freq: 261.63 },
+      { name: 'Ми (E4)', freq: 329.63 },
+      { name: 'Соль (G4)', freq: 392.00 },
+      { name: 'Ля (A4)', freq: 440.00 }
+    ];
+    const FREQ_MIN = 150; // Границы шкалы для маппинга
+    const FREQ_MAX = 600;
+    const TOLERANCE_PERFECT = 0.08; // ±8%
+    const TOLERANCE_GOOD = 0.15;    // ±15%
+    const TOLERANCE_OK = 0.25;      // ±25%
+
+    // === DOM ===
+    const $ = id => document.getElementById(id);
+    const startBtn = $('startBtn'), micBtn = $('micBtn'), retryBtn = $('retryBtn');
+    const noteDisplay = $('noteDisplay'), targetZone = $('targetZone'), voiceDot = $('voiceDot');
+    const progressFill = $('progressFill'), accuracyText = $('accuracyText');
+    const resultBox = $('resultBox'), scoreVal = $('scoreVal'), recText = $('recText');
+    const browserWarning = $('browserWarning');
+
+    // === АУДИО & СОСТОЯНИЕ ===
+    let audioCtx, analyser, micStream;
+    let isPlaying = false, gameTimer = null, noteTimer = null;
+    let currentNoteIdx = 0;
+    let totalPoints = 0, earnedPoints = 0;
+    let lastCheckTime = 0;
+    const CHECK_INTERVAL = 200; // Проверка каждые 200мс
+
+    // === ИНИЦИАЛИЗАЦИЯ ===
+    function init() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        browserWarning.style.display = 'block';
+        micBtn.disabled = true;
+      } else {
+        micBtn.disabled = false;
+      }
+    }
+
+    // === МИКРОФОН ===
+    micBtn.onclick = async () => {
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+        micBtn.classList.add('recording');
+        micBtn.textContent = '🎤 Активен';
+        micBtn.disabled = true;
+      } catch (e) {
+        alert('Разрешите доступ к микрофону');
+      }
+    };
+
+    // === РАСПОЗНАВАНИЕ ВЫСОТЫ (Автокорреляция) ===
+    function detectPitch(buf, sampleRate) {
+      let SIZE = buf.length;
+      let rms = 0;
+      for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+      rms = Math.sqrt(rms / SIZE);
+      if (rms < 0.015) return -1; // Тишина
+
+      let r1 = 0, r2 = SIZE - 1, thres = 0.2;
+      for (let i = 0; i < SIZE/2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+      for (let i = 1; i < SIZE/2; i++) if (Math.abs(buf[SIZE-i]) < thres) { r2 = SIZE - i; break; }
+      
+      buf = buf.slice(r1, r2); SIZE = buf.length;
+      const c = new Array(SIZE).fill(0);
+      for (let i = 0; i < SIZE; i++) {
+        for (let j = 0; j < SIZE - i; j++) c[i] += buf[j] * buf[j + i];
+      }
+
+      let d = 0; while (c[d] > c[d+1]) d++;
+      let maxval = -1, maxpos = -1;
+      for (let i = d; i < SIZE; i++) {
+        if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+      }
+      return maxpos > 0 ? sampleRate / maxpos : -1;
+    }
+
+    // === ИГРОВОЙ ЦИКЛ ===
+    function gameLoop(time) {
+      if (!isPlaying) return;
+
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        const source = audioCtx.createMediaStreamSource(micStream);
+        source.connect(analyser);
+      }
+
+      const buffer = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(buffer);
+      const freq = detectPitch(buffer, audioCtx.sampleRate);
+
+      if (freq > FREQ_MIN && freq < FREQ_MAX) {
+        updateVisuals(freq);
+        
+        // Начисление очков
+        if (time - lastCheckTime > CHECK_INTERVAL) {
+          lastCheckTime = time;
+          scorePitch(freq);
+        }
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    function updateVisuals(freq) {
+      const targetFreq = TARGET_NOTES[currentNoteIdx].freq;
+      
+      // Маппинг частоты в позицию 0-100%
+      const toPos = (f) => Math.max(0, Math.min(100, ((f - FREQ_MIN) / (FREQ_MAX - FREQ_MIN)) * 100));
+      
+      const targetPos = toPos(targetFreq);
+      const currentPos = toPos(freq);
+
+      // Двигаем целевую зону
+      const zoneWidth = 18; // % ширины
+      targetZone.style.left = `${Math.max(0, targetPos - zoneWidth/2)}%`;
+      targetZone.style.width = `${zoneWidth}%`;
+
+      // Двигаем точку голоса
+      voiceDot.style.left = `${currentPos}%`;
+      
+      // Проверка попадания
+      const error = Math.abs(freq - targetFreq) / targetFreq;
+      voiceDot.classList.toggle('in-target', error <= TOLERANCE_OK);
+    }
+
+    function scorePitch(freq) {
+      const targetFreq = TARGET_NOTES[currentNoteIdx].freq;
+      const error = Math.abs(freq - targetFreq) / targetFreq;
+      
+      totalPoints++;
+      if (error <= TOLERANCE_PERFECT) earnedPoints += 1.0;
+      else if (error <= TOLERANCE_GOOD) earnedPoints += 0.75;
+      else if (error <= TOLERANCE_OK) earnedPoints += 0.5;
+      // иначе 0
+
+      const accuracy = Math.round((earnedPoints / totalPoints) * 100) || 0;
+      progressFill.style.width = `${accuracy}%`;
+      accuracyText.textContent = `${accuracy}%`;
+    }
+
+    // === УПРАВЛЕНИЕ ===
+    function startGame() {
+      isPlaying = true;
+      currentNoteIdx = 0;
+      totalPoints = 0; earnedPoints = 0;
+      progressFill.style.width = '0%';
+      accuracyText.textContent = '0%';
+      resultBox.style.display = 'none';
+      startBtn.style.display = 'none';
+      retryBtn.classList.add('hidden');
+      noteDisplay.textContent = `Пойте: ${TARGET_NOTES[0].name}`;
+      
+      updateVisuals(300); // Сброс позиции
+      
+      requestAnimationFrame(gameLoop);
+      
+      // Смена нот
+      noteTimer = setInterval(() => {
+        currentNoteIdx++;
+        if (currentNoteIdx < TARGET_NOTES.length) {
+          noteDisplay.textContent = `Пойте: ${TARGET_NOTES[currentNoteIdx].name}`;
+        }
+      }, NOTE_INTERVAL);
+
+      // Конец игры
+      gameTimer = setTimeout(endGame, GAME_DURATION);
+    }
+
+    function endGame() {
+      isPlaying = false;
+      clearInterval(noteTimer);
+      clearTimeout(gameTimer);
+      
+      const accuracy = totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 100) : 0;
+      scoreVal.textContent = `${accuracy}%`;
+      
+      if (accuracy >= 50) {
+        recText.innerHTML = '🎵 Отличный слух! Рекомендуем поступить на <strong>сольно-хоровое пение</strong>.<br>Ваш голос способен нести гармонию! 🌟';
+        recText.className = 'rec-text rec-high';
+      } else {
+        recText.innerHTML = '📚 Хорошая попытка! Возможно, ваше призвание — <strong>библиотекарь</strong>.<br>Тишина, порядок и книги ждут своих хранителей. 📖';
+        recText.className = 'rec-text rec-low';
+      }
+      
+      resultBox.style.display = 'block';
+      startBtn.style.display = 'none';
+      retryBtn.classList.remove('hidden');
+      noteDisplay.textContent = 'Игра завершена';
+    }
+
+    function resetGame() {
+      if (audioCtx) { audioCtx.close(); audioCtx = null; }
+      resultBox.style.display = 'none';
+      retryBtn.classList.add('hidden');
+      startBtn.style.display = 'inline-block';
+      micBtn.classList.remove('recording');
+      micBtn.textContent = '🎤 Включить микрофон';
+      micBtn.disabled = false;
+      noteDisplay.textContent = 'Нажмите «Начать»';
+      progressFill.style.width = '0%';
+      accuracyText.textContent = '0%';
+      voiceDot.style.left = '50%';
+      targetZone.style.left = '50%';
+      targetZone.style.width = '18%';
+    }
+
+    // === СОБЫТИЯ ===
+    startBtn.addEventListener('click', startGame);
+    retryBtn.addEventListener('click', resetGame);
+    window.addEventListener('load', init);
+  </script>
+</body>
+</html>
